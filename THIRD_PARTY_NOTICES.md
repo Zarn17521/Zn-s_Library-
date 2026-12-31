@@ -12,7 +12,7 @@ This file records the upstream projects and license information identified in th
 
 | Component | Upstream / provenance | License or notice |
 |---|---|---|
-| StikJIT | https://github.com/StikDebug/StikJIT · pinned revision `32287256fa5824f9edce4cb359f5833ce0cf7b00` | MPL-2.0; retain its license and notices |
+| StikJIT | https://github.com/StikDebug/StikJIT · pinned revision `32287268fa5824f9edce4cb359f5833ce0cf7b00` | MPL-2.0; retain its license and notices |
 | LiveExec32 | https://github.com/LiveContainer/LiveExec32 · pinned revision `c94c040018bab39aaceee71786c5b452f3e9f5b6` | Apache-2.0 |
 | MetalFG | https://github.com/dnullptr/MetalFG · pinned revision `c6e5f49cb4eb1a466eca1c66e3bf200ebbdab9e9` | MIT |
 | ryC0 | https://github.com/Sami-Wali/ryC0 | GNU AGPL-3.0; source branch identifies adapted app-switcher layout/gesture model |

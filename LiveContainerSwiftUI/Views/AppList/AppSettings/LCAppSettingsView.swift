@@ -1,0 +1,1147 @@
+//
+//  LCAppSettingsView.swift
+//  LiveContainerSwiftUI
+//
+//  Created by s s on 2024/9/16.
+//
+
+import Foundation
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+struct LCAppSettingsView: View {
+    @State private var documentPickerCoordinator = DocumentPickerCoordinator()
+
+    private class DocumentPickerCoordinator: NSObject, UIDocumentPickerDelegate {
+        var onDocumentPicked: ((URL) -> Void)?
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first else { return }
+            onDocumentPicked?(url)
+        }
+    }
+    
+    private var appInfo : LCAppInfo
+    
+    @ObservedObject private var model : LCAppModel
+    
+
+    @StateObject private var renameFolderInput = InputHelper()
+    @StateObject private var moveToAppGroupAlert = YesNoHelper()
+    @StateObject private var moveToPrivateDocAlert = YesNoHelper()
+    @StateObject private var signUnsignedAlert = YesNoHelper()
+    @StateObject private var addExternalNonLocalContainerWarningAlert = YesNoHelper()
+    @State var choosingStorage = false
+    
+    @State private var errorShow = false
+    @State private var errorInfo = ""
+    @State private var selectUnusedContainerSheetShow = false
+    
+    @EnvironmentObject private var sharedModel : SharedModel
+    
+    init(model: LCAppModel) {
+        self.appInfo = model.appInfo
+        self._model = ObservedObject(wrappedValue: model)
+    }
+
+    // Store the opt-in by the guest bundle identifier. A global switch would
+    // accidentally expose the Donor endpoint to every imported app.
+    private var znRAMDonorEnabledBinding: Binding<Bool> {
+        let guestBundleID = appInfo.bundleIdentifier() ?? model.bundleIdentifier
+        return Binding(
+            get: {
+                let preferences = LCUtils.appGroupUserDefault.dictionary(forKey: "ZN_RAM_DONOR_APPS") as? [String: Bool] ?? [:]
+                return preferences[guestBundleID] ?? false
+            },
+            set: { enabled in
+                var preferences = LCUtils.appGroupUserDefault.dictionary(forKey: "ZN_RAM_DONOR_APPS") as? [String: Bool] ?? [:]
+                preferences[guestBundleID] = enabled
+                LCUtils.appGroupUserDefault.set(preferences, forKey: "ZN_RAM_DONOR_APPS")
+            }
+        )
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 12) {
+                    Image(systemName: "app.fill")
+                        .font(.system(size: 25, weight: .medium))
+                        .foregroundStyle(.tint)
+                        .frame(width: 42, height: 42)
+                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(appInfo.displayName()).font(.headline)
+                        Text(appInfo.relativeBundlePath).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    Spacer(minLength: 0)
+                }
+                HStack {
+                    Text("lc.appSettings.remark".loc)
+                    Spacer()
+                    TextField("lc.appSettings.remarkPlaceholder".loc, text: $model.uiRemark)
+                        .foregroundColor(.gray)
+                        .multilineTextAlignment(.trailing)
+                }
+                if !model.uiIsShared {
+                    Menu {
+                        Picker(selection: $model.uiTweakFolder , label: Text("")) {
+                            Label("lc.common.none".loc, systemImage: "nosign").tag(Optional<String>(nil))
+                            ForEach(sharedModel.tweakFolderNames, id:\.self) { folderName in
+                                Text(folderName).tag(Optional(folderName))
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text("lc.appSettings.tweakFolder".loc)
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Text(model.uiTweakFolder == nil ? "None" : model.uiTweakFolder!)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                    
+                    
+                } else {
+                    HStack {
+                        Text("lc.appSettings.tweakFolder".loc)
+                            .foregroundColor(.primary)
+                        Spacer()
+                        Text(model.uiTweakFolder == nil ? "lc.common.none".loc : model.uiTweakFolder!)
+                            .foregroundColor(.gray)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                
+                if !model.uiIsShared {
+                    if LCUtils.isAppGroupAltStoreLike() || LCUtils.store() == .ADP {
+                        Button("lc.appSettings.toSharedApp".loc) {
+                            Task { await moveToAppGroup()}
+                        }
+                    }
+                } else if sharedModel.multiLCStatus != 2 {
+                    Button("lc.appSettings.toPrivateApp".loc) {
+                        Task { await movePrivateDoc() }
+                    }
+                }
+            } header: {
+                Text("App & Storage")
+            }
+            
+            Section {
+                List{
+                    ForEach(model.uiContainers.indices, id:\.self) { i in
+                        NavigationLink {
+                            LCContainerView(container: model.uiContainers[i], uiDefaultDataFolder: $model.uiDefaultDataFolder, delegate: self)
+                        } label: {
+                            Text(model.uiContainers[i].name)
+                        }
+                    }
+                }
+                if(model.uiContainers.count < SharedModel.keychainAccessGroupCount) {
+                    Button {
+                        Task{ await createFolder() }
+                    } label: {
+                        Text("lc.appSettings.newDataFolder".loc)
+                    }
+                    Button {
+                        choosingStorage = true
+                    } label: {
+                        Text("lc.appSettings.selectExternalStorage".loc)
+                    }
+                    if(!model.uiIsShared) {
+                        Button {
+                            selectUnusedContainerSheetShow = true
+                        } label: {
+                            Text("lc.container.selectUnused".loc)
+                        }
+                    }
+                }
+                
+            } header: {
+                Text("Save Data Folders")
+            }
+            
+            
+            Section {
+                NavigationLink {
+                    StrataBackupHistoryView(model: model)
+                } label: {
+                    Label("Save History & Backups", systemImage: "clock.arrow.circlepath")
+                }
+            }
+
+            Section {
+                Toggle(isOn: $model.uiHelperProcessesSupport) {
+                    Text("lc.appSettings.helperProcessesSupport".loc)
+                }
+                .disabled(model.uiIs32bit)
+                Text("Helper-process support is required by some apps. System Game Mode is controlled in Control Center while Zn is active; requesting Game Mode uses a fullscreen launch, and Game Mode + JIT also requests JIT. iOS controls activation for the host process. This does not grant extra RAM.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Runtime & Compatibility")
+            }
+
+            if znShowDonorUI {
+                Section {
+                    Toggle(isOn: znRAMDonorEnabledBinding) {
+                        Label("Enable ZN Universal RAM Donor", systemImage: "memorychip")
+                    }
+                    HStack {
+                        Label("Host mapping ceiling", systemImage: "gauge")
+                        Spacer()
+                        Text("768 MiB").foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    HStack {
+                        Label("Guest integration test target", systemImage: "testtube.2")
+                        Spacer()
+                        Text("16 MiB").foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    Label("Guest heap integration", systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                    Text("Transport checks are separate from game-heap proof. A mapped-region acknowledgement or heap-attach log alone does not verify live allocator use or physical RAM residency.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } header: {
+                    Text("ZN Universal RAM Donor")
+                } footer: {
+                    Text("This opt-in is saved per guest and persists between launches. Regions are recreated for each game session. 768 MiB is a Host mapping ceiling, not extra physical iPhone RAM or a guarantee that the Guest can allocate that amount. Normal allocator fallback remains enabled until a compatible runtime adapter proves ownership, allocation, and release.")
+                }
+            }
+
+            ZNFileMemorySection(appInfo: appInfo)
+
+            Section {
+                Toggle(isOn: $model.uiIsJITNeeded) {
+                    Text("lc.appSettings.launchWithJit".loc)
+                }
+                .disabled(model.uiIs32bit)
+                if #available(iOS 26.0, *) {
+                    Picker("JIT script", selection: Binding(get: { model.strataJITScriptMode }, set: { model.strataJITScriptMode = $0 })) {
+                        ForEach(StrataJITScriptMode.allCases) { mode in Text(mode.title.loc).tag(mode) }
+                    }
+                    Text("Automatic preserves your imported script and selects Universal only for verified compatible apps. Other apps need the script recommended by their developer. Switching modes does not delete an imported script.").font(.footnote).foregroundStyle(.secondary)
+                    HStack {
+                        Text("lc.appSettings.jit26.script".loc)
+                        Spacer()
+                        if let base64String = model.jitLaunchScriptJs, !base64String.isEmpty {
+                            Text("lc.appSettings.jit26.scriptLoaded".loc)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .foregroundColor(.primary)
+
+                            Button(action: {
+                                model.jitLaunchScriptJs = nil
+                            }) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(.gray)
+                            }
+                            .buttonStyle(BorderlessButtonStyle())
+                        } else {
+                            Text("No file selected")
+                                .foregroundColor(.gray)
+                        }
+                        Button(action: {
+                            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.javaScript], asCopy: true)
+                            picker.allowsMultipleSelection = false
+                            documentPickerCoordinator.onDocumentPicked = { url in
+                                do {
+                                    let data = try Data(contentsOf: url)
+                                    model.jitLaunchScriptJs = data.base64EncodedString()
+                                } catch {
+                                    errorInfo = "Failed to read file: \(error.localizedDescription)"
+                                    errorShow = true
+                                }
+                            }
+                            picker.delegate = documentPickerCoordinator
+
+                            if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+                               let rootViewController = windowScene.windows.first?.rootViewController {
+                                rootViewController.present(picker, animated: true)
+                            }
+                        }) {
+                            Text("lc.common.select".loc)
+                        }
+                    }
+                }
+                if model.uiIs32bit {
+                    Picker(selection: $model.uiSelected32BitEmulator) {
+                        ForEach(sharedModel.arm32EmuApps, id: \.self) { app in
+                            Text("lc.common.default".loc).tag("")
+                            Text(app.appInfo.displayName()).tag(app.appInfo.relativeBundlePath!)
+                        }
+                    } label: {
+                        Text("lc.appSettings.selected32BitEmulator".loc)
+                    }
+                }
+            } header: {
+                Text("Launch & JIT")
+            } footer: {
+                if #available(iOS 26.0, *), model.uiIsJITNeeded {
+                    let launchDescription = "lc.appSettings.launchWithJitDesc".loc
+                    let scriptDescription = "lc.appSettings.jit26.scriptDesc".loc
+                    Text(launchDescription + "\n" + scriptDescription)
+                } else {
+                    Text("lc.appSettings.launchWithJitDesc".loc)
+                }
+            }
+
+            Section {
+                Toggle(isOn: $model.uiIsLocked) {
+                    Text("lc.appSettings.lockApp".loc)
+                }
+                .onChange(of: model.uiIsLocked, perform: { newValue in
+                    Task { await model.setLocked(newLockState: newValue) }
+                })
+
+                if model.uiIsLocked {
+                    Toggle(isOn: $model.uiIsHidden) {
+                        Text("lc.appSettings.hideApp".loc)
+                    }
+                    .onChange(of: model.uiIsHidden, perform: { _ in
+                        Task { await toggleHidden() }
+                    })
+                    .transition(.opacity.combined(with: .slide)) 
+                }
+            } header: {
+                Text("Privacy & Access")
+            } footer: {
+                if model.uiIsLocked {
+                    Text("lc.appSettings.hideAppDesc".loc)
+                        .transition(.opacity.combined(with: .slide))
+                }
+            }
+            
+            if #available(iOS 16.0, *) {
+                Section {
+                    Picker(selection: $model.uiIsMultitaskModeSpecificed) {
+                        Text("lc.common.default".loc).tag(MultitaskSpecified.default)
+                        Text("lc.common.no".loc).tag(MultitaskSpecified.no)
+                        Text("lc.common.yes".loc).tag(MultitaskSpecified.yes)
+                    } label: {
+                        Text("lc.appBanner.multitask".loc)
+                    }
+                }
+            }
+            
+            Section {
+                NavigationLink {
+                    if let supportedLanguage = model.supportedLanguages {
+                        Form {
+                            Picker(selection: $model.uiSelectedLanguage) {
+                                Text("lc.common.auto".loc).tag("")
+                                
+                                ForEach(supportedLanguage, id:\.self) { language in
+                                    if language != "Base" {
+                                        VStack(alignment: .leading) {
+                                            Text(Locale(identifier: language).localizedString(forIdentifier: language) ?? language)
+                                            Text("\(Locale.current.localizedString(forIdentifier: language) ?? "") - \(language)")
+                                                .font(.footnote)
+                                                .foregroundStyle(.gray)
+                                        }
+                                        .tag(language)
+                                    }
+
+                                }
+                            } label: {
+                                Text("lc.common.language".loc)
+                            }
+                            .pickerStyle(.inline)
+                        }
+
+                    } else {
+                        Text("lc.common.loading".loc)
+                            .onAppear() {
+                                Task{ loadSupportedLanguages() }
+                            }
+                    }
+                } label: {
+                    HStack {
+                        Text("lc.common.language".loc)
+                        Spacer()
+                        if model.uiSelectedLanguage == "" {
+                            Text("lc.common.auto".loc)
+                                .foregroundStyle(.gray)
+                        } else {
+                            Text(Locale.current.localizedString(forIdentifier: model.uiSelectedLanguage) ?? model.uiSelectedLanguage)
+                                .foregroundStyle(.gray)
+                        }
+                    }
+                    
+                }
+            }
+            
+            Section {
+                Toggle(isOn: $model.uiFixFilePickerNew) {
+                    Text("lc.appSettings.fixFilePickerNew".loc)
+                }
+                Toggle(isOn: $model.uiFixLocalNotification) {
+                    Text("lc.appSettings.fixLocalNotification".loc)
+                }
+                if #available(iOS 26.0, *) {
+                    Toggle(isOn: $model.uiFixBackgroundTaskIdentifiers) {
+                        Text("lc.appSettings.fixBackgroundTaskIdentifiers".loc)
+                    }
+                }
+                Toggle(isOn: $model.uiUseLCBundleId) {
+                    Text("lc.appSettings.useLCBundleId".loc)
+                }
+            } header: {
+                Text("lc.appSettings.fixes".loc)
+            } footer: {
+                Text("lc.appSettings.useLCBundleIdDesc".loc)
+            }
+            
+            if model.bundleIdentifier.lowercased().hasPrefix("org.nxnative") {
+                Section {
+                    NavigationLink(destination: ZNGameOptimizationSettings(gameID: model.bundleIdentifier)) {
+                        Label("Game Optimization", systemImage: "speedometer")
+                    }
+                }
+            }
+            
+            Section {
+                Toggle(isOn: $model.uiHideLiveContainer) {
+                    Text("lc.appSettings.hideLiveContainer".loc)
+                }
+
+                Toggle(isOn: $model.uiDontInjectTweakLoader) {
+                    Text("lc.appSettings.dontInjectTweakLoader".loc)
+                }.disabled(model.uiTweakLoaderInjectFailed)
+                
+                if model.uiDontInjectTweakLoader {
+                    Toggle(isOn: $model.uiDontLoadTweakLoader) {
+                        Text("lc.appSettings.dontLoadTweakLoader".loc)
+                    }
+                }
+                
+            } footer: {
+                Text("lc.appSettings.hideLiveContainerDesc".loc)
+            }
+            
+            if #available(iOS 16.0, *) {
+                Section {
+                    Toggle(isOn: $model.uiClassicMode) {
+                        Text("lc.appSettings.classicMode".loc)
+                    }
+                } footer: {
+                    Text("lc.appSettings.classicModeDesc".loc)
+                }
+            }
+            
+            Section {
+                Toggle(isOn: $model.uiSpoofSDKVersion) {
+                    Text("lc.appSettings.spoofSDKVersion".loc)
+                }
+            } footer: {
+                Text("lc.appSettings.fspoofSDKVersionDesc".loc)
+            }
+
+            
+            Section {
+                Toggle(isOn: $model.uiDoSymlinkInbox) {
+                    Text("lc.appSettings.fixFilePicker".loc)
+                }
+            } footer: {
+                Text("lc.appSettings.fixFilePickerDesc".loc)
+            }
+            
+            Section {
+                Button("lc.appSettings.forceSign".loc) {
+                    Task { await forceResign() }
+                }
+                .disabled(model.isAppRunning)
+            } footer: {
+                Text("lc.appSettings.forceSignDesc".loc)
+            }
+            
+            Section {
+                HStack {
+                    Text("lc.appList.sort.lastLaunched".loc)
+                    Spacer()
+                    Text(formatDate(date: appInfo.lastLaunched))
+                        .foregroundStyle(.gray)
+                }
+                HStack {
+                    Text("lc.appList.sort.installationDate".loc)
+                    Spacer()
+                    Text(formatDate(date: appInfo.installationDate))
+                        .foregroundStyle(.gray)
+                }
+            } header: {
+                Text("lc.common.statistics")
+            }
+
+        }
+        .navigationTitle(appInfo.displayName())
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("lc.common.error".loc, isPresented: $errorShow) {
+            Button("lc.common.ok".loc, action: {
+            })
+        } message: {
+            Text(errorInfo)
+        }
+        
+        .textFieldAlert(
+            isPresented: $renameFolderInput.show,
+            title: "lc.common.enterNewFolderName".loc,
+            text: $renameFolderInput.initVal,
+            placeholder: "",
+            action: { newText in
+                renameFolderInput.close(result: newText!)
+            },
+            actionCancel: {_ in
+                renameFolderInput.close(result: "")
+            }
+        )
+        .alert("lc.appSettings.toSharedApp".loc, isPresented: $moveToAppGroupAlert.show) {
+            Button {
+                self.moveToAppGroupAlert.close(result: true)
+            } label: {
+                Text("lc.common.move".loc)
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                self.moveToAppGroupAlert.close(result: false)
+            }
+        } message: {
+            Text("lc.appSettings.toSharedAppDesc".loc)
+        }
+        .alert("lc.appSettings.toPrivateApp".loc, isPresented: $moveToPrivateDocAlert.show) {
+            Button {
+                self.moveToPrivateDocAlert.close(result: true)
+            } label: {
+                Text("lc.common.move".loc)
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                self.moveToPrivateDocAlert.close(result: false)
+            }
+        } message: {
+            Text("lc.appSettings.toPrivateAppDesc".loc)
+        }
+        .alert("lc.appSettings.forceSign".loc, isPresented: $signUnsignedAlert.show) {
+            Button {
+                self.signUnsignedAlert.close(result: true)
+            } label: {
+                Text("lc.common.ok".loc)
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                self.signUnsignedAlert.close(result: false)
+            }
+        } message: {
+            Text("lc.appSettings.signUnsignedDesc".loc)
+        }
+        .alert("lc.appSettings.addExternalNonLocalContainer".loc, isPresented: $addExternalNonLocalContainerWarningAlert.show) {
+            Button {
+                self.addExternalNonLocalContainerWarningAlert.close(result: true)
+            } label: {
+                Text("lc.common.continue".loc)
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                self.addExternalNonLocalContainerWarningAlert.close(result: false)
+            }
+        } message: {
+            Text("lc.appSettings.addExternalNonLocalContainerWarningAlert".loc)
+        }
+        .sheet(isPresented: $selectUnusedContainerSheetShow) {
+            LCSelectContainerView(isPresent: $selectUnusedContainerSheetShow, delegate: self)
+        }
+        .fileImporter(isPresented: $choosingStorage, allowedContentTypes: [.folder]) { result in
+            Task { await importDataStorage(result: result) }
+        }
+    }
+
+    func createFolder() async {
+        let newName = NSUUID().uuidString
+        guard let displayName = await renameFolderInput.open(initVal: newName), displayName != "" else {
+            return
+        }
+        let fm = FileManager()
+        let dest : URL
+        if model.uiIsShared {
+            dest = LCPath.lcGroupDataPath.appendingPathComponent(newName)
+        } else {
+            dest = LCPath.dataPath.appendingPathComponent(newName)
+        }
+        
+        do {
+            try fm.createDirectory(at: dest, withIntermediateDirectories: false)
+        } catch {
+            errorShow = true
+            errorInfo = error.localizedDescription
+            return
+        }
+        
+        sharedModel.appDataFolderNames.append(newName)
+        let newContainer = LCContainer(folderName: newName, name: displayName, isShared: model.uiIsShared)
+        // assign keychain group
+        var keychainGroupSet : Set<Int> = Set(minimumCapacity: 3)
+        for i in 0..<SharedModel.keychainAccessGroupCount {
+            keychainGroupSet.insert(i)
+        }
+        for container in model.uiContainers {
+            keychainGroupSet.remove(container.keychainGroupId)
+        }
+        guard let freeKeyChainGroup = keychainGroupSet.randomElement() else {
+            errorInfo = "lc.container.notEnoughKeychainGroup".loc
+            errorShow = true
+            return
+        }
+        
+        model.uiContainers.append(newContainer)
+        if model.uiSelectedContainer == nil {
+            model.uiSelectedContainer = newContainer;
+        }
+        if model.uiDefaultDataFolder == nil {
+            model.uiDefaultDataFolder = newName
+            appInfo.dataUUID = newName
+        }
+        appInfo.containers = model.uiContainers;
+        newContainer.makeLCContainerInfoPlist(appIdentifier: appInfo.bundleIdentifier()!, keychainGroupId: freeKeyChainGroup)
+    }
+    
+    func importDataStorage(result: Result<URL, any Error>) async {
+        do {
+            let url = try result.get()
+            guard url.startAccessingSecurityScopedResource() else {
+                errorInfo = "unable to access directory, startAccessingSecurityScopedResource returns false"
+                errorShow = true
+                return
+            }
+            let path = url.path
+            let fm = FileManager.default
+            let _ = try fm.contentsOfDirectory(atPath: path)
+
+            let v = try url.resourceValues(forKeys: [
+                .volumeIsLocalKey,
+                .volumeIsInternalKey,
+            ])
+            if !(v.volumeIsLocal == true && v.volumeIsInternal == true) {
+                guard let doAdd = await addExternalNonLocalContainerWarningAlert.open(), doAdd else {
+                    return
+                }
+            }
+            
+            guard let bookmark = LCUtils.bookmark(for: url) else {
+                errorInfo = "Unable to generate a bookmark for the selected URL!"
+                errorShow = true
+                return
+            }
+            
+            var container: LCContainer? = nil
+            if fm.fileExists(atPath: url.appendingPathComponent("LCContainerInfo.plist").path) {
+                let plistInfo = try PropertyListSerialization.propertyList(from: Data(contentsOf: url.appendingPathComponent("LCContainerInfo.plist")), format: nil)
+                if let plistInfo = plistInfo as? [String : Any] {
+                    let name = plistInfo["folderName"] as? String ?? url.lastPathComponent
+                    container = LCContainer(infoDict: ["folderName": url.lastPathComponent, "name": name, "bookmarkData":bookmark], isShared: false)
+                }
+            }
+            if container == nil {
+                // it's an empty folder, we assign a new keychain group to it.
+                container = LCContainer(infoDict: ["folderName": url.lastPathComponent, "name": url.lastPathComponent, "bookmarkData": bookmark], isShared: false)
+                // assign keychain group
+                var keychainGroupSet : Set<Int> = Set(minimumCapacity: 3)
+                for i in 0..<SharedModel.keychainAccessGroupCount {
+                    keychainGroupSet.insert(i)
+                }
+                for container in model.uiContainers {
+                    keychainGroupSet.remove(container.keychainGroupId)
+                }
+                guard let freeKeyChainGroup = keychainGroupSet.randomElement() else {
+                    errorInfo = "lc.container.notEnoughKeychainGroup".loc
+                    errorShow = true
+                    return
+                }
+                
+//                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    if container!.bookmarkResolved {
+                        container!.makeLCContainerInfoPlist(appIdentifier: appInfo.bundleIdentifier()!, keychainGroupId: freeKeyChainGroup)
+                    }
+//                }
+            }
+            model.uiContainers.append(container!)
+            appInfo.containers = model.uiContainers;
+            if model.uiSelectedContainer == nil {
+                model.uiSelectedContainer = container;
+            }
+            if model.uiDefaultDataFolder == nil {
+                model.uiDefaultDataFolder = url.lastPathComponent
+                appInfo.dataUUID = url.lastPathComponent
+            }
+
+        } catch {
+            errorInfo = error.localizedDescription
+            errorShow = true
+        }
+    }
+
+    func moveToAppGroup() async {
+        for container in appInfo.containers {
+            if let runningLC = LCSharedUtils.getContainerUsingLCScheme(withFolderName: container.folderName) {
+                errorInfo = "lc.appSettings.appOpenInOtherLc %@ %@".localizeWithFormat(runningLC, runningLC)
+                errorShow = true
+                return
+            }
+        }
+        
+        guard let result = await moveToAppGroupAlert.open(), result else {
+            return
+        }
+        
+        do {
+            try LCPath.ensureAppGroupPaths()
+
+            var moves: [(URL, URL)] = [];
+            moves.append((
+                URL(fileURLWithPath: appInfo.bundlePath()),
+                LCPath.lcGroupBundlePath.appendingPathComponent(appInfo.relativeBundlePath)
+            ))
+            for container in model.uiContainers {
+                if container.storageBookMark != nil {
+                    continue
+                }
+                
+                moves.append((
+                    LCPath.dataPath.appendingPathComponent(container.folderName),
+                    LCPath.lcGroupDataPath.appendingPathComponent(container.folderName)
+                ))
+            }
+            if let tweakFolder = appInfo.tweakFolder, tweakFolder.count > 0 {
+                moves.append((
+                    LCPath.tweakPath.appendingPathComponent(tweakFolder),
+                    LCPath.lcGroupTweakPath.appendingPathComponent(tweakFolder)
+                ))
+            }
+            
+            try LCUtils.moveFilesAtomicallyAfterPreflight(moves)
+            
+            for container in model.uiContainers {
+                if container.storageBookMark != nil {
+                    continue
+                }
+                sharedModel.appDataFolderNames.removeAll(where: { s in
+                    return s == container.folderName
+                })
+                container.isShared = true
+            }
+            
+            if let tweakFolder = appInfo.tweakFolder, tweakFolder.count > 0 {
+                sharedModel.tweakFolderNames.removeAll(where: { s in
+                    return s == tweakFolder
+                })
+            }
+            
+            appInfo.setBundlePath(LCPath.lcGroupBundlePath.appendingPathComponent(appInfo.relativeBundlePath).path)
+            appInfo.isShared = true
+            model.uiIsShared = true
+        } catch {
+            errorInfo = error.localizedDescription
+            errorShow = true
+        }
+        
+    }
+    
+    func movePrivateDoc() async {
+        for container in appInfo.containers {
+            if let runningLC = LCSharedUtils.getContainerUsingLCScheme(withFolderName: container.folderName) {                
+                errorInfo = "lc.appSettings.appOpenInOtherLc %@ %@".localizeWithFormat(runningLC, runningLC)
+                errorShow = true
+                return
+            }
+        }
+
+        guard let result = await moveToPrivateDocAlert.open(), result else {
+            return
+        }
+        
+        do {
+            var moves: [(URL, URL)] = [];
+            moves.append((
+                URL(fileURLWithPath: appInfo.bundlePath()),
+                LCPath.bundlePath.appendingPathComponent(appInfo.relativeBundlePath)
+            ))
+            for container in model.uiContainers {
+                if container.storageBookMark != nil {
+                    continue
+                }
+                moves.append((
+                    LCPath.lcGroupDataPath.appendingPathComponent(container.folderName),
+                    LCPath.dataPath.appendingPathComponent(container.folderName)
+                ))
+            }
+            if let tweakFolder = appInfo.tweakFolder, tweakFolder.count > 0 {
+                moves.append((
+                    LCPath.lcGroupTweakPath.appendingPathComponent(tweakFolder),
+                    LCPath.tweakPath.appendingPathComponent(tweakFolder)
+                ))
+            }
+            
+            try LCUtils.moveFilesAtomicallyAfterPreflight(moves)
+            
+            for container in model.uiContainers {
+                if container.storageBookMark != nil {
+                    continue
+                }
+                sharedModel.appDataFolderNames.append(container.folderName)
+            }
+            if let tweakFolder = appInfo.tweakFolder, tweakFolder.count > 0 {
+                sharedModel.tweakFolderNames.append(tweakFolder)
+                model.uiTweakFolder = tweakFolder
+            }
+            
+            appInfo.setBundlePath(LCPath.bundlePath.appendingPathComponent(appInfo.relativeBundlePath).path)
+            appInfo.isShared = false
+            model.uiIsShared = false
+            for container in model.uiContainers {
+                container.isShared = false
+            }
+        } catch {
+            errorInfo = error.localizedDescription
+            errorShow = true
+        }
+        
+    }
+    
+    func loadSupportedLanguages() {
+        do {
+            try model.loadSupportedLanguages()
+        } catch {
+            errorShow = true
+            errorInfo = error.localizedDescription
+            return
+        }
+    }
+    
+    func toggleHidden() async {
+        await model.toggleHidden()
+    }
+    
+    func forceResign() async {
+        if model.uiDontSign {
+            guard let result = await signUnsignedAlert.open(), result else {
+                return
+            }
+            model.uiDontSign = false
+        }
+        
+        do {
+            try await model.forceResign()
+        } catch {
+            errorInfo = error.localizedDescription
+            errorShow = true
+        }
+    }
+    
+    func formatDate(date: Date?) -> String {
+        guard let date else {
+            return "lc.common.unknown".loc
+        }
+        
+        let formatter1 = DateFormatter()
+        formatter1.dateStyle = .short
+        formatter1.timeStyle = .medium
+        return formatter1.string(from: date)
+    
+    }
+}
+
+
+
+extension LCAppSettingsView : LCContainerViewDelegate {
+    func getBundleId() -> String {
+        return model.appInfo.bundleIdentifier()!
+    }
+    
+    func unbindContainer(container: LCContainer) {
+        model.uiContainers.removeAll { c in
+            c === container
+        }
+        
+        // if the deleted container is the default one, we change to another one
+        if container.folderName == model.uiDefaultDataFolder && !model.uiContainers.isEmpty{
+            setDefaultContainer(container: model.uiContainers[0])
+        }
+        // if the deleted container is the selected one, we change to the default one
+        if model.uiSelectedContainer === container && !model.uiContainers.isEmpty {
+            for container in model.uiContainers {
+                if container.folderName == model.uiDefaultDataFolder {
+                    model.uiSelectedContainer = container
+                    break
+                }
+            }
+        }
+        
+        if model.uiContainers.isEmpty {
+            model.uiSelectedContainer = nil
+            model.uiDefaultDataFolder = nil
+            appInfo.dataUUID = nil
+        }
+        appInfo.containers = model.uiContainers
+    }
+    
+    func setDefaultContainer(container newDefaultContainer: LCContainer ) {
+        if model.uiSelectedContainer?.folderName == model.uiDefaultDataFolder {
+            model.uiSelectedContainer = newDefaultContainer
+        }
+        
+        appInfo.dataUUID = newDefaultContainer.folderName
+        model.uiDefaultDataFolder = newDefaultContainer.folderName
+    }
+    
+    func saveContainer(container: LCContainer) {
+        container.makeLCContainerInfoPlist(appIdentifier: appInfo.bundleIdentifier()!, keychainGroupId: container.keychainGroupId)
+        appInfo.containers = model.uiContainers
+        model.objectWillChange.send()
+    }
+    
+    func getSettingsBundle() -> Bundle? {
+        return Bundle(url: URL(fileURLWithPath: appInfo.bundlePath()).appendingPathComponent("Settings.bundle"))
+    }
+    
+    func getContainerURL(container: LCContainer) -> URL {
+        let preferencesFolderUrl = container.containerURL.appendingPathComponent("Library/Preferences")
+        let fm = FileManager.default
+        do {
+            let doExist = fm.fileExists(atPath: preferencesFolderUrl.path)
+            if !doExist {
+                try fm.createDirectory(at: preferencesFolderUrl, withIntermediateDirectories: true)
+            }
+
+        } catch {
+            errorInfo = "Cannot create Library/Preferences folder!".loc
+            errorShow = true
+        }
+        return container.containerURL
+    }
+    
+}
+
+extension LCAppSettingsView : LCSelectContainerViewDelegate {
+    func addContainers(containers: Set<String>) {
+        if containers.count + model.uiContainers.count > SharedModel.keychainAccessGroupCount {
+            errorInfo = "lc.container.tooMuchContainers".loc
+            errorShow = true
+            return
+        }
+        
+        for folderName in containers {
+            let newContainer = LCContainer(folderName: folderName, name: folderName, isShared: false)
+            newContainer.loadName()
+            if newContainer.keychainGroupId == -1 {
+                // assign keychain group for old containers
+                var keychainGroupSet : Set<Int> = Set(minimumCapacity: SharedModel.keychainAccessGroupCount)
+                for i in 0..<SharedModel.keychainAccessGroupCount {
+                    keychainGroupSet.insert(i)
+                }
+                for container in model.uiContainers {
+                    keychainGroupSet.remove(container.keychainGroupId)
+                }
+                guard let freeKeyChainGroup = keychainGroupSet.randomElement() else {
+                    errorInfo = "lc.container.notEnoughKeychainGroup".loc
+                    errorShow = true
+                    return
+                }
+                newContainer.makeLCContainerInfoPlist(appIdentifier: appInfo.bundleIdentifier()!, keychainGroupId: freeKeyChainGroup)
+            }
+
+            
+            model.uiContainers.append(newContainer)
+            if model.uiSelectedContainer == nil {
+                model.uiSelectedContainer = newContainer;
+            }
+            if model.uiDefaultDataFolder == nil {
+                model.uiDefaultDataFolder = folderName
+                appInfo.dataUUID = folderName
+            }
+
+
+        }
+        appInfo.containers = model.uiContainers;
+
+    }
+}
+
+
+/// Per-app, per-container save history built on the integrity-checked portable archive.
+/// Backups are retained locally until the user explicitly removes them.
+private struct StrataBackupHistoryView: View {
+    @ObservedObject var model: LCAppModel
+    @State private var archives: [URL] = []
+    @State private var working = false
+    @State private var message: String?
+    @State private var selectedRestore: URL?
+
+    private var bundleID: String { model.appInfo.bundleIdentifier() ?? model.bundleIdentifier }
+    private var backupFolder: URL {
+        LCPath.docPath.appendingPathComponent("Backups", isDirectory: true)
+            .appendingPathComponent(bundleID.replacingOccurrences(of: "/", with: "_"), isDirectory: true)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    createBackup()
+                } label: {
+                    HStack {
+                        if working { ProgressView().padding(.trailing, 6) }
+                        Label("Create Backup Now", systemImage: "plus.circle.fill")
+                        Spacer()
+                    }
+                }
+                .disabled(working || model.isAppRunning || model.uiSelectedContainer == nil)
+                Text("Backups include this app's selected data folder. The portable archive verifies file hashes before restoring.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Saved backups · \(archives.count)") {
+                if archives.isEmpty {
+                    Text("No backups saved yet.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(archives, id: \.path) { url in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(url.deletingPathExtension().lastPathComponent)
+                                    .font(.subheadline.weight(.medium))
+                                    .lineLimit(1)
+                                Spacer()
+                                Text(Self.size(url))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            HStack {
+                                Text(Self.modified(url))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Restore") { selectedRestore = url }
+                                    .font(.caption.weight(.semibold))
+                                    .disabled(working || model.isAppRunning)
+                            }
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+            }
+            Section {
+                Text("Restore replaces the selected data folder only after the archive passes its manifest and SHA-256 checks. A rollback copy is kept if replacement fails.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Save History")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: reload)
+        .alert("Backup", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") { message = nil }
+        } message: { Text(message ?? "") }
+        .confirmationDialog("Restore this backup?", isPresented: Binding(get: { selectedRestore != nil }, set: { if !$0 { selectedRestore = nil } }), titleVisibility: .visible) {
+            Button("Restore", role: .destructive) { if let url = selectedRestore { restore(url) }; selectedRestore = nil }
+            Button("Cancel", role: .cancel) { selectedRestore = nil }
+        } message: {
+            Text("The selected app data folder will be replaced. A safety rollback copy is retained.")
+        }
+    }
+
+    private func reload() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: backupFolder, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
+        archives = files.filter { $0.pathExtension == "znbackup" }.sorted {
+            let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return a > b
+        }
+    }
+
+    private func createBackup() {
+        guard let container = model.uiSelectedContainer else { message = "Select a data folder first."; return }
+        guard !model.isAppRunning else { message = "Close the app before creating a backup."; return }
+        working = true
+        let rootURL = container.containerURL
+        let targetBundleID = bundleID
+        Task {
+            do {
+                try FileManager.default.createDirectory(at: backupFolder, withIntermediateDirectories: true)
+                let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+                let destination = backupFolder.appendingPathComponent("\(stamp).znbackup")
+                try await Task.detached(priority: .userInitiated) {
+                    try StrataPortableBackup.create(root: rootURL, bundleID: targetBundleID, destination: destination)
+                }.value
+                await MainActor.run { working = false; reload(); message = "Backup created successfully." }
+            } catch {
+                await MainActor.run { working = false; message = error.localizedDescription }
+            }
+        }
+    }
+
+    private func restore(_ archive: URL) {
+        guard let container = model.uiSelectedContainer else { message = "Select a data folder first."; return }
+        guard !model.isAppRunning else { message = "Close the app before restoring."; return }
+        working = true
+        let rootURL = container.containerURL
+        let targetBundleID = bundleID
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try StrataPortableBackup.restore(archive: archive, root: rootURL, bundleID: targetBundleID)
+                }.value
+                await MainActor.run { working = false; message = "Backup restored successfully." }
+            } catch {
+                await MainActor.run { working = false; message = error.localizedDescription }
+            }
+        }
+    }
+
+    private static func size(_ url: URL) -> String {
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    private static func modified(_ url: URL) -> String {
+        let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+private struct ZNFileMemorySection: View {
+    let appInfo: LCAppInfo
+    @State private var summary = ""
+    @State private var fullReport = ""
+
+    var body: some View {
+        Section {
+            Button("Show latest memory report") { loadReport() }
+            if !summary.isEmpty {
+                Text(summary).font(.footnote.monospacedDigit()).textSelection(.enabled)
+            }
+            if !fullReport.isEmpty {
+                Button("Copy full report") { UIPasteboard.general.string = fullReport }
+            }
+        } header: {
+            Text("ZN File-backed Memory")
+        } footer: {
+            Text("Turn File-backed memory on or off for all apps in Settings, Memory & Signing.")
+        }
+    }
+
+    private func loadReport() {
+        summary = "No report yet. Launch this app once, then try again."
+        fullReport = ""
+        guard let group = LCSharedUtils.appGroupID(),
+              let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group),
+              let data = try? Data(contentsOf: root.appendingPathComponent("Library/StrataDiagnostics/file-memory.json")),
+              let report = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              // One report file is shared by all apps, so show only this app's.
+              report["guest"] as? String == appInfo.relativeBundlePath else { return }
+        func gigabytes(_ key: String) -> String {
+            String(format: "%.2f GB", ((report[key] as? NSNumber)?.doubleValue ?? 0) / 1_073_741_824)
+        }
+        summary = """
+        Used RAM: \(gigabytes("footprintBytes"))
+        Available RAM: \(gigabytes("availableBytes"))
+        File-backed: \(gigabytes("replacedBytes"))
+        Failures: \((report["failures"] as? NSNumber)?.intValue ?? 0)
+        """
+        fullReport = String(data: data, encoding: .utf8) ?? ""
+    }
+}

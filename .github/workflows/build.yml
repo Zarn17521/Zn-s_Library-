@@ -1,0 +1,249 @@
+name: ZN Beta - Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - beta/v1.0.0
+      - codex/zn-signed-entitlement-audit
+      - codex/ram-donor-xpc-alloc-test
+      - codex/shared-memory-rw-proof
+      - codex/ram-donor-shared-memory-ui
+      - codex/zn-donor-adapter-no-launcher-v1
+      - codex/zn-full-switch-ui-donor-merge
+      - 'v0.1.2(final)'
+      - codex/zn-home-portrait-v011-fix
+      - codex/sidestore-donor-provider-v1
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  entitlement-audit-only:
+    name: Entitlement source audit (no IPA build)
+    if: github.ref == 'refs/heads/codex/sidestore-donor-provider-v1' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run entitlement validator unit tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_validate_entitlements.py' -v
+      - name: Audit source entitlement configuration
+        run: python3 .github/scripts/audit_entitlement_sources.py
+      - name: Upload source audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZN-Entitlement-Source-Audit
+          path: ${{ runner.temp }}/entitlement-source-audit.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+  build:
+    name: Build using xcodebuild command
+    if: github.ref == 'refs/heads/codex/sidestore-donor-provider-v1' || (github.ref == 'refs/heads/beta/v1.0.0' || github.ref == 'refs/heads/codex/zn-signed-entitlement-audit' || github.ref == 'refs/heads/codex/ram-donor-xpc-alloc-test' || github.ref == 'refs/heads/codex/shared-memory-rw-proof' || github.ref == 'refs/heads/codex/ram-donor-shared-memory-ui' || github.ref == 'refs/heads/codex/zn-donor-adapter-no-launcher-v1' || github.ref == 'refs/heads/codex/zn-full-switch-ui-donor-merge' || github.ref == 'refs/heads/v0.1.2(final)' || github.ref == 'refs/heads/codex/zn-home-portrait-v011-fix' || github.event_name == 'workflow_dispatch')
+    runs-on: xcode-27
+    env:
+      scheme: LiveContainer
+      archive_path: archive
+    outputs:
+      scheme: ${{ steps.scheme.outputs.scheme }}
+      archive_path: ${{ env.archive_path }}
+      artifact: ${{ env.scheme }}.ipa
+      artifact2: ${{ env.scheme }}+SideStore.ipa
+    steps:
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.2'
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Restore pinned upstream idevice FFI library for StikJIT
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="Vendor/StikJIT/idevice/libidevice_ffi.a"
+          curl --fail --location --retry 5 --retry-delay 3 --show-error --silent \
+            "https://raw.githubusercontent.com/StikDebug/StikJIT/32287268fa5824f9edce4cb359f5833ce0cf7b00/idevice/libidevice_ffi.a" \
+            --output "$archive"
+          expected="3fb7e2dbfdb9db3d47bd6364a435bbc10d5581f9"
+          actual="$(git hash-object "$archive")"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::The downloaded idevice library does not match the pinned upstream Git blob"
+            exit 1
+          fi
+          test "$(stat -f %z "$archive")" -gt 50000000 || { echo "::error::idevice archive is incomplete"; exit 1; }
+          lipo -info "$archive"
+          xcrun lipo -verify_arch arm64 "$archive"
+          echo "idevice FFI restored and Git object identity verified."
+
+      - name: Set Scheme
+        id: scheme
+        run: |
+          if [ $scheme = default ]
+          then
+            scheme_list=$(xcodebuild -list -json | tr -d "\n")
+            scheme=$(echo $scheme_list | ruby -e "require 'json'; puts JSON.parse(STDIN.gets)['project']['targets'][0]")
+            echo Using default scheme: $scheme
+          else
+            echo Using configured scheme: $scheme
+          fi
+          echo "scheme=$scheme" >> $GITHUB_OUTPUT
+      - name: Set filetype_parameter
+        id: filetype_parameter
+        run: |
+          filetype_parameter=`ls -A | grep -i \\\.xcworkspace\\$ && echo workspace || echo project`
+          echo "filetype_parameter=$filetype_parameter" >> $GITHUB_OUTPUT
+      - name: Set file_to_build
+        id: file_to_build
+        run: |
+          file_to_build=`ls -A | grep -i \\\.xcworkspace\\$ || ls -A | grep -i \\\.xcodeproj\\$`
+          file_to_build=`echo $file_to_build | awk '{$1=$1;print}'`
+          echo "file_to_build=$file_to_build" >> $GITHUB_OUTPUT
+      - name: Keep upstream LiveContainer app icon
+        run: echo "ZN custom launcher icon injection is disabled; retain the repository app icon."
+      - name: Run Strata source regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 Tests/launcher-stability-tests.py
+          clang -std=c11 -Wall -Wextra -Werror Tests/donor-lifecycle-tests/main.c -o /tmp/strata-donor-lifecycle-check
+          /tmp/strata-donor-lifecycle-check
+          python3 Tests/donor-lifecycle-tests/verify-production-source.py
+          plutil -lint LiveContainer/Info.plist
+          python3 - <<'PY'
+          import json, plistlib
+          from pathlib import Path
+          plist = plistlib.loads(Path("LiveContainer/Info.plist").read_bytes())
+          assert plist["CFBundleShortVersionString"] == "1.0.0"
+          assert plist["StrataMarketingVersion"] == "1.0.0"
+          assert isinstance(plist["NSLocationTemporaryUsageDescriptionDictionary"], dict)
+          memory = Path("LiveContainer/StrataProcessMemory.m").read_text()
+          assert "idleInterval = 5 * NSEC_PER_SEC" in memory
+          assert "activeInterval = NSEC_PER_SEC" in memory
+          assert "dispatch_source_set_cancel_handler(timer, ^{ diagnosticsTimer = nil; });" not in memory
+          guest = Path("LiveContainer/StrataGuestControls.m").read_text()
+          assert "Controller skin rendering is disabled" in guest
+          assert "static BOOL StrataNxSkinIsEnabled(NSString *group)" in guest and "return NO;" in guest
+          home = Path("LiveContainerSwiftUI/Views/LiveBoardHomeScreen.swift").read_text()
+          console = Path("LiveContainerSwiftUI/Views/LiveBoardConsoleScreen.swift").read_text()
+          settings = Path("LiveContainerSwiftUI/Views/StrataSettingsApp.swift").read_text()
+          launcher = Path("LiveContainerSwiftUI/Views/LiveBoard.swift").read_text()
+          switchboard = Path("LiveContainerSwiftUI/Views/StrataSwitchboard.swift").read_text()
+          manage = Path("LiveContainerSwiftUI/Views/AppList/LCAppListView.swift").read_text()
+          assert 'LiveBoardOrientation.apply(.landscape, window: nil)' in manage
+          assert all(key not in switchboard for key in ("ZNHomeOrientation", "ZNUniversalGameRotation", "StrataGameRotationPerApp", "switchboard.toggle.homeRotation"))
+          assert "LiveBoardLandscapeLock(" not in console
+          assert "LiveBoardOrientation.setLandscape(false" not in console
+          hooks = Path("TweakLoader/UIKit+GuestHooks.m").read_text()
+          assert "StrataMemoryOverlay.shared.apply()" not in launcher
+          assert "StrataMemoryOverlay.shared.apply()" not in settings
+          assert "if (ZNGuestHUDEnabled()) ZNGuestHUDStart();" in hooks
+          assert 'Entry(id: "znhud", title: "ZN HUD"' in settings
+          assert all(key in hooks for key in ("Used RAM", "Available RAM", "File-Backed Memory", "Memory Mapped")) and "Available RAM = 4 GB /" not in hooks
+          print("PASS: opt-in guest HUD reports RAM and file-backed memory; host overlay remains detached.")
+          assert "prepare_zn_icon.py" not in Path(".github/build_github.sh").read_text()
+          assert "ZNInstallStandaloneHUD" not in guest
+          assert "ZNCompactPerformanceHUD.h" not in guest
+          assert 'unsetenv("DM_ROTATION")' in guest
+          catalog = json.loads(Path("Resources/Localizable.xcstrings").read_text())
+          for key in ("zn.guest.returnHome.title", "zn.guest.returnHome.message", "zn.common.no", "zn.common.yes", "zn.app.open", "zn.app.close", "zn.app.pin", "zn.app.unpin"):
+              entry = catalog["strings"][key]
+              assert entry["localizations"]["en"]["stringUnit"]["value"]
+              assert entry["localizations"]["my"]["stringUnit"]["value"]
+          print("PASS: memory timer, disabled controller skins, plist metadata and Burmese native UI strings; retired HUD label assertions are intentionally omitted.")
+          PY
+
+      - name: Verify RAM Donor runtime harness source
+        if: startsWith(github.ref, 'refs/heads/codex/ram-donor-xpc-alloc-test') || startsWith(github.ref, 'refs/heads/codex/shared-memory-rw-proof') || startsWith(github.ref, 'refs/heads/codex/ram-donor-shared-memory-ui') || github.ref == 'refs/heads/v0.1.2(final)' || github.ref == 'refs/heads/codex/sidestore-donor-provider-v1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/verify_ram_donor_harness.py
+
+      - name: Archive
+        env:
+          scheme: ${{ steps.scheme.outputs.scheme }}
+          filetype_parameter: ${{ steps.filetype_parameter.outputs.filetype_parameter }}
+          file_to_build: ${{ steps.file_to_build.outputs.file_to_build }}
+        run: |
+          set +e
+          xcodebuild archive -archivePath "$archive_path" -scheme "$scheme" -"$filetype_parameter" "$file_to_build" -sdk iphoneos -arch arm64 -configuration Release 2>&1 | tee "$RUNNER_TEMP/strata-xcodebuild.log" | xcpretty
+          result="${PIPESTATUS[0]}"
+          set -e
+          if [ "$result" -ne 0 ]; then
+            echo "::group::Compiler diagnostics (raw xcodebuild log)"
+            grep -nE 'error:|fatal error:|SwiftCompile|\\.swift:[0-9]+:[0-9]+' "$RUNNER_TEMP/strata-xcodebuild.log" | tail -n 120 || true
+            echo "::endgroup::"
+          fi
+          exit "$result"
+      - name: Upload compiler diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Strata-Xcode-Compiler-Log
+          path: ${{ runner.temp }}/strata-xcodebuild.log
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Audit iOS entitlement signing handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/audit_ios_entitlements.sh "$archive_path.xcarchive/Products/Applications/LiveContainer.app"
+
+      - name: Upload iOS entitlement audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZN-iOS-Entitlements-Audit
+          path: ${{ runner.temp }}/ios-entitlements-audit.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Tar Build Artifact
+        run: tar -cvf "$archive_path.xcarchive.tar" "$archive_path.xcarchive"
+      - name: Upload a Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.archive_path }}.xcarchive.tar
+          path: ${{ env.archive_path }}.xcarchive.tar
+      - name: Create IPA
+        run: |
+          sh .github/build_github.sh
+
+      - name: Audit signed entitlements in archive and packaged IPAs
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/audit_signed_entitlements.sh \
+            "$archive_path.xcarchive/Products/Applications/LiveContainer.app" \
+            "$scheme.ipa" \
+            "$scheme+SideStore.ipa"
+          test -s "$GITHUB_WORKSPACE/zn-signed-entitlements-audit.txt"
+
+      - name: Upload signed entitlement audit report
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZN-Signed-Entitlements-Audit
+          path: zn-signed-entitlements-audit.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload a Build Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ZN-Library-v1.0.0-Beta.ipa
+          path: ${{ env.scheme }}.ipa
+
+      - name: Upload LiveContainer+SideStore
+        uses: actions/upload-artifact@v7
+        with:
+          name: ZN-Library-v1.0.0-Beta+SideStore.ipa
+          path: ${{ env.scheme }}+SideStore.ipa

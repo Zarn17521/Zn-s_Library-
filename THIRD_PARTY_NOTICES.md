@@ -1,33 +1,39 @@
-# Third-Party Notices
+# ZN — Open source credits & third-party notices
 
-This file records the upstream projects and license information identified in the `codex/universal-ram-donor-codemagic` source branch. It is an attribution and license index, not a statement that every upstream project is owned by Zn's Library.
+ZN is a modified fork maintained by [Zarn17521](https://github.com/Zarn17521). Original Strata authorship: [huzaifahshahid71-ops/Strata](https://github.com/huzaifahshahid71-ops/Strata) and contributors. The retained [GNU AGPL v3 license](LICENSE), source copyright and component-specific terms continue to apply. ZN branding does not transfer ownership of upstream work.
 
-## Main project lineage
+## Retained upstream component notices
 
-- **Strata** — https://github.com/huzaifahshahid71-ops/Strata. Zn's Library is an independent modified fork in the Strata lineage. Preserve the original authorship and copyright notices.
-- **LiveContainer** — https://github.com/LiveContainer/LiveContainer. The source branch identifies the retained base as **GNU Affero General Public License v3.0 (AGPL-3.0)** and records source base revision `bdc07ed9d0fce19f79db78a4a1015d67d4312597`.
-- **SideStore** — https://github.com/SideStore/SideStore. The source branch describes the bundled SideStore executable/extensions as retained upstream components. SideStore's own license and notices apply to those components; do not imply that SideStore branding or trademarks are transferred to Zn's Library.
+- LiveContainer: https://github.com/LiveContainer/LiveContainer — AGPL-3.0; source base bdc07ed9d0fce19f79db78a4a1015d67d4312597. The upstream license is retained; the source base is identified above.
+- SideStore: https://github.com/SideStore/SideStore — see its upstream license and source. The combined release preserves the original bundled SideStore executable and extensions.
+- StikJIT: https://github.com/StikDebug/StikJIT — MPL-2.0; vendored from 32287268fa5824f9edce4cb359f5833ce0cf7b00. License and integration documentation are in Vendor/StikJIT. Modified Swift sources are in ShareExtension/StikJIT.
+- idevice: the FFI static library and headers are distributed by the pinned StikJIT upstream; source project https://github.com/jkcoxson/idevice. Retain its upstream license and dependency notices when rebuilding or redistributing.
+- LiveExec32: https://github.com/LiveContainer/LiveExec32 — Apache-2.0; c94c040018bab39aaceee71786c5b452f3e9f5b6. Bundled IPA provenance and license are under Resources/BundledRuntime. Corresponding source archive accompanies the release.
+- fishhook, litehook and OpenSSL: retained Git submodules; their own licenses apply.
+- Console navigation audio is synthesized locally; no PlayStation or Steam sound recordings are included.
+- Strata icon: adapted from artwork provided by the project owner. Apple Music artwork remains copyright Apple Inc.
 
-## Identified components and licenses
+No claim of endorsement or ownership of upstream trademarks is made. See each component's source for its complete dependency notices.
 
-| Component | Upstream / provenance | License or notice |
-|---|---|---|
-| StikJIT | https://github.com/StikDebug/StikJIT · pinned revision `32287268fa5824f9edce4cb359f5833ce0cf7b00` | MPL-2.0; retain its license and notices |
-| LiveExec32 | https://github.com/LiveContainer/LiveExec32 · pinned revision `c94c040018bab39aaceee71786c5b452f3e9f5b6` | Apache-2.0 |
-| MetalFG | https://github.com/dnullptr/MetalFG · pinned revision `c6e5f49cb4eb1a466eca1c66e3bf200ebbdab9e9` | MIT |
-| ryC0 | https://github.com/Sami-Wali/ryC0 | GNU AGPL-3.0; source branch identifies adapted app-switcher layout/gesture model |
-| ZSign | https://github.com/zhlynn/zsign | MIT |
-| fishhook, litehook, OpenSSL | Retained Git submodules in the source branch | Each component's own license applies |
-| idevice | https://github.com/jkcoxson/idevice; distributed via pinned StikJIT upstream | Retain upstream license and dependency notices |
-| CydiaSubstrate framework | Included in source branch under Resources/Frameworks | Refer to the framework's included LICENSE |
-| StosSign | https://github.com/stossy11/StosSign · revision `f8075577623707bd7899a884f31f2c4674af18d4` | Source branch says no standalone upstream license was present at that revision. It records a project-specific redistribution permission statement from the Strata maintainer dated 2026-10-29; this is not a blanket upstream license or a new permission to other projects. Verify permission before separate redistribution. |
+StosSign (https://github.com/stossy11/StosSign), f8075577623707bd7899a884f31f2c4674af18d4, supplies Apple authentication/capability APIs. Vendor/StosSign/UPSTREAM.txt describes local privacy/cancellation patches. The Strata maintainer confirmed on 2026-10-29 that developer permission for redistribution had been obtained. Upstream has no standalone license file at this commit; no general upstream license or blanket reuse grant is asserted here. Original authorship notices are retained. Dependency licenses are collected under Vendor/DependencyNotices and versions in Xcode Package.resolved. GetMoreRam was inspected as a reference; its app code was not copied.
 
-## Artwork and trademarks
 
-The source branch identifies the Zn mark as custom fork branding and Zelda-inspired artwork as fan branding. Apple Music artwork, where present, remains the property of Apple Inc. Nintendo, Apple, Sony, Valve, SideStore, and other names/logos remain the property of their respective owners. No endorsement or affiliation is claimed.
+## MetalFG (experimental guest frame generation)
 
-## License scope
+Upstream: https://github.com/dnullptr/MetalFG
+Pinned revision: c6e5f49cb4eb1a466eca1c66e3bf200ebbdab9e9. MIT license, retained at Vendor/MetalFG/LICENSE. Strata adapts the warper and touch tracker; it does not load upstream jailbreak injection, synchronizer or UI. Port changes are documented in Vendor/MetalFG/UPSTREAM.txt and FrameGeneration/.
 
-The root [LICENSE](LICENSE) is the GNU Affero General Public License version 3.0, as carried by the inspected source branch. It must not be interpreted as replacing a separate license that applies to a bundled dependency, framework, artwork, or other third-party asset. Review the relevant upstream license and source-tree notices before copying or redistributing any such component.
+## ryC0
 
-The source branch contains additional component-specific license files and dependency notices alongside the implementation. This documentation repository does not reproduce all source files or vendor license texts; consult the [source branch](https://github.com/Zarn17521/Zn-s-Library-/tree/codex/universal-ram-donor-codemagic) for those files.
+The App Switcher deck layout and gesture model in `LiveContainer/StrataGuestControls.m` are adapted from ryC0 (`LiveContainerSwiftUI/Home/Screen/AppSwitcherView.swift`), https://github.com/Sami-Wali/ryC0, licensed under the GNU Affero General Public License v3.0, the same licence as Strata.
+
+
+## ZN fork artwork
+
+The custom ZN mark identifies this modified fork. Zelda-inspired artwork is fan branding; no Nintendo affiliation or endorsement is claimed. Existing upstream artwork notices above are retained. The original maintainer's StosSign permission statement is historical and should not be interpreted as a new permission granted to this fork; verify redistribution permission separately.
+
+## Other bundled components
+
+- ZSign: https://github.com/zhlynn/zsign, MIT license (app signing).
+- CydiaSubstrate framework: license in Resources/Frameworks/CydiaSubstrate.framework/LICENSE.
+- Full license texts are shown in the app under About, Third-party license texts.

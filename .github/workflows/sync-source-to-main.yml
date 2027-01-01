@@ -22,12 +22,15 @@ jobs:
           repository: Zarn17521/Zn-s-Library-Beta
           ref: codex/universal-ram-donor-codemagic
           token: ${{ secrets.SOURCE_REPO_TOKEN }}
-          path: ../source
+          path: source-checkout
           submodules: recursive
+
+      - name: Move source outside destination worktree
+        run: mv source-checkout "$RUNNER_TEMP/source"
 
       - name: Replace main contents with source branch
         run: |
-          rsync -a --delete --exclude='.git' --exclude='.github/workflows/sync-source-to-main.yml' ../source/ ./
+          rsync -a --delete --exclude='.git' --exclude='.github/workflows/sync-source-to-main.yml' "$RUNNER_TEMP/source/" ./
           git add -A
           if git diff --cached --quiet; then
             echo "No source changes to commit."

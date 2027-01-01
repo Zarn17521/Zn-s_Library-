@@ -1,84 +1,128 @@
-# ZN — Game Library
+# Zn’s Library
 
-**Release version: 0.1.0**
+<p align="center">
+  <strong>Universal iOS App & Game Library</strong><br>
+  <em>မြန်မာ Community အတွက် ဖန်တီးထားသော အခမဲ့၊ open-source project</em>
+</p>
 
-An independent modified fork of [Strata](https://github.com/huzaifahshahid71-ops/Strata), built on [LiveContainer](https://github.com/LiveContainer/LiveContainer). Maintained by [Zarn17521](https://github.com/Zarn17521).
+<p align="center">
+  <a href="https://github.com/Zarn17521/Zn-s_Library-">GitHub Repository</a> ·
+  <a href="https://github.com/Zarn17521/Zn-s_Library-/actions">Builds & CI</a> ·
+  <a href="THIRD_PARTY_NOTICES.md">Third-party Notices</a> ·
+  <a href="LICENSE">License</a>
+</p>
 
-## ZN interface
+**App version:** 1.0.0  
+**Platform:** iOS / iPadOS  
+**Project maintainer:** [Zarn17521](https://github.com/Zarn17521)
 
-- Switchboard game library and app management
-- Pearl Light / AMOLED Dark NxNative controller skins
-- Classic, Wide and Full Screen display presets
-- Per-app orientation and existing JIT, memory capability and multitasking support
+---
 
-Use the [Xcode Build workflow](https://github.com/Zarn17521/Zn-s-Library-/actions/workflows/build.yml) on this fork for unsigned IPA builds. The underlying bundle identifiers and stored settings remain unchanged. Back up data before updating.
+## 🇲🇲 မြန်မာဘာသာ
 
-## Credits and licenses
+### Zn’s Library ဆိုတာဘာလဲ?
 
-ZN is an independent community fork, not an official upstream or Nintendo release. Original authorship, copyright and applicable license terms are retained. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [LICENSE](LICENSE) and the dependency notices. The upstream documentation below is retained for provenance, not as a description of current ZN features or releases.
+**Zn’s Library** ဟာ iPhone နဲ့ iPad ပေါ်မှာ ကိုယ်ပိုင် IPA App နဲ့ Game တွေကို စုစည်း၊ စီမံခန့်ခွဲပြီး အသုံးပြုနိုင်ဖို့ ဖန်တီးထားတဲ့ community-focused project တစ်ခုဖြစ်ပါတယ်။
 
-<details>
-<summary>Original Strata README (historical)</summary>
+LiveContainer ကို အခြေခံထားပြီး Strata project မှ ဆက်လက်ပြုပြင်ဖန်တီးထားတဲ့ independent fork ဖြစ်ပါတယ်။ ရည်ရွယ်ချက်က မြန်မာ iOS sideloading community အတွက် အခမဲ့အသုံးပြုနိုင်တဲ့ App/Game Library တစ်ခု တည်ဆောက်ပေးဖို့ ဖြစ်ပါတယ်။
 
-# Strata 2.0
+### အဓိကလုပ်ဆောင်ချက်များ
 
-A customizable launcher built on [LiveContainer](https://github.com/LiveContainer/LiveContainer), with three interfaces and bundled SideStore support.
+- **App & Game Library** — ထည့်သွင်းထားတဲ့ IPA App/Game များကို Library ထဲမှာ စုစည်းစီမံနိုင်ခြင်း။
+- **Guest App Runtime** — LiveContainer အခြေခံ runtime မှတစ်ဆင့် ထောက်ပံ့နိုင်တဲ့ App များကို သီးခြား guest environment အဖြစ် ဖွင့်နိုင်ခြင်း။
+- **JIT Support** — သက်ဆိုင်ရာ pairing, Developer Mode, signing နှင့် device configuration လိုအပ်ချက်များ ပြည့်မီပါက JIT အသုံးပြုနိုင်ခြင်း။
+- **Multitasking / App Switcher** — ထောက်ပံ့ထားတဲ့ guest များအကြား ပြောင်းလဲအသုံးပြုနိုင်ခြင်း။ Guest တစ်ခုချင်းစီရဲ့ lifecycle နဲ့ compatibility ကွာခြားနိုင်ပါတယ်။
+- **Memory Telemetry** — Process footprint, available memory, memory entitlement နဲ့ အခြား diagnostic အချက်အလက်များကို စောင့်ကြည့်နိုင်ခြင်း။
+- **Per-App Controls** — ထောက်ပံ့ထားတဲ့ App များအတွက် orientation နှင့် launch option များကို စီမံနိုင်ခြင်း။
+- **Controller Support** — သင့်တော်တဲ့ Game Controller များနှင့် controller navigation ကို အသုံးပြုနိုင်ခြင်း။
+- **Optional Guest HUD** — ဖွင့်ထားတဲ့အခါ guest process ရဲ့ memory ဆိုင်ရာ အချက်အလက်များကို ပြသနိုင်ခြင်း။
 
-<p align="center"><img src="Resources/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png" width="160" alt="Strata icon"></p>
+လုပ်ဆောင်ချက်အားလုံးဟာ iOS version၊ device၊ signing entitlement၊ guest App နဲ့ runtime compatibility အပေါ် မူတည်ပါတယ်။
 
-## Three interfaces
+### Universal RAM Donor — Development Status
 
-- **iOS Home Screen:** portrait layout, custom icons and names, static/video wallpapers, widgets, folders, scrubbable page dots, dock favorites, search and a categorized App Library.
-- **Cinematic:** landscape console-style app rail, artwork, categories, adjustable Play controls and controller navigation.
-- **Big Picture:** landscape library with independent portrait artwork, categories, layout sizing and controller navigation.
+Zn’s Library မှာ Universal RAM Donor architecture ကို စမ်းသပ်ဖွံ့ဖြိုးနေပါတယ်။ ရည်ရွယ်ထားတဲ့ architecture က—
 
-Artwork, categories and hidden-app choices are independent between interfaces. Imported artwork and wallpapers are available in Files → On My iPhone → Strata → Artwork.
+1. **SideStore / Donor Provider** — Donor memory region ပေးနိုင်မယ့် provider အပိုင်း။
+2. **Zn’s Library / Donor Manager** — App တစ်ခုချင်းစီအတွက် quota, ownership, accounting နဲ့ memory pressure ကို စီမံမယ့်အပိုင်း။
+3. **Per-App Allocator** — Guest App တစ်ခုချင်းစီအတွက် သီးခြား memory arena နဲ့ runtime adapter interface။
+4. **Telemetry & Verification** — Host/Guest process identity, heap usage, memory residency နဲ့ lifecycle အခြေအနေများကို သက်သေပြနိုင်ဖို့ ရည်ရွယ်ထားတဲ့ စစ်ဆေးမှုများ။
 
-## What's new in 2.0
+**အရေးကြီးသော ကန့်သတ်ချက်:** Shared-memory mapping သို့မဟုတ် virtual memory mapping အောင်မြင်တာတစ်ခုတည်းနဲ့ Guest App က အဲဒီ memory ကို heap အဖြစ် တကယ်အသုံးပြုနေတယ်၊ physical RAM ထဲမှာ resident ဖြစ်နေတယ်လို့ မသတ်မှတ်နိုင်ပါ။ လက်ရှိအခြေအနေမှာ real guest-heap backing, physical residency နဲ့ Jetsam survival ကို device ပေါ်မှာ အပြည့်အဝ အတည်ပြုထားတဲ့ feature အဖြစ် မကြေညာသေးပါ။ Donor ကို experimental / not verified အဖြစ်သာ သတ်မှတ်ပါ။
 
-- Built-in JIT preparation using a device pairing record and LocalDevVPN, plus automatic/Universal/imported per-app script choices.
-- Integrated RAM capability account setup and actual host/guest memory reports. Entitlements remain subject to Apple's signing profiles and iOS limits.
-- One three-finger app switcher inside the launcher and guests, showing running apps and optional pins. Open, restore, minimize or close supported guests without a permanent floating arrow.
-- Native paged scrolling, continuous dock/backdrop transitions and Home-only page dots with scrubbing.
-- Drag-to-create folders, drag apps out, dissolve folders while retaining apps, and hold blank Home space to edit.
-- Launch with Metal HUD for supported Metal apps.
+### Build & Install
 
-## Download and install
+- Source code ကို repository မှ ရယူနိုင်ပါတယ်။
+- Repository ရဲ့ .github/workflows/build.yml workflow ကို အသုံးပြုပြီး CI build နဲ့ package validation လုပ်နိုင်ပါတယ်။
+- Build ထွက်လာတဲ့ IPA ဟာ unsigned ဖြစ်နိုင်ပါတယ်။ ကိုယ့် Apple Developer signing setup သို့မဟုတ် အသုံးပြုမယ့် sideloading tool နဲ့ ကိုက်ညီအောင် sign လုပ်ပြီးမှ install လုပ်ပါ။
+- JIT, increased-memory entitlement နဲ့ အခြား capability များဟာ Apple signing profile နဲ့ iOS က ခွင့်ပြုထားမှုအပေါ် မူတည်ပါတယ်။
+- Update မလုပ်ခင် guest App data ကို backup လုပ်ထားပါ။
 
-Get **Strata-2.0+SideStore.ipa** from [Releases](https://github.com/huzaifahshahid71-ops/Strata/releases/tag/v2.0.0). Sign and install with SideStore. When updating a compatible combined installation, **keep the current app and choose Keep App Extensions**, using the same account and identity to preserve data. Back up important guest data first.
+### လက်ရှိကန့်သတ်ချက်များ
 
-Strata 2.0 is the product release name; this build uses the LiveContainer **3.8.11** base and development revision **25**. The underlying bundle version/identity are retained for update compatibility. The IPA does not contain personal signing credentials or pairing records.
+- IPA အားလုံးဟာ runtime, JIT သို့မဟုတ် multitasking နဲ့ အပြည့်အဝ ကိုက်ညီမယ်လို့ အာမမခံနိုင်ပါ။
+- JIT အသုံးပြုမှုအတွက် pairing record, Developer Mode, LocalDevVPN သို့မဟုတ် သက်ဆိုင်ရာ setup လိုအပ်နိုင်ပါတယ်။
+- Game Mode ကို iOS က ထိန်းချုပ်တာဖြစ်ပြီး App က အခြေအနေတိုင်းမှာ အတင်းဖွင့်ပေးနိုင်တာ မဟုတ်ပါ။
+- Memory entitlement တောင်းဆိုမှုဟာ Apple က ခွင့်ပြုမယ်လို့ အာမခံချက်မဟုတ်ပါ။
+- Universal RAM Donor ရဲ့ real heap allocation, physical memory residency နဲ့ Jetsam survival ကို သီးခြား device testing ဖြင့် အတည်ပြုရန် လိုအပ်နေပါသေးတယ်။
 
-## JIT and RAM setup
+### ပါဝင်ကူညီရန်
 
-Import your own pairing record on the device, keep your working LocalDevVPN configuration, enable Developer Mode, and use JIT → Prepare device. Launch with JIT uses the existing guest runtime and a headless StikJIT helper. Script compatibility varies: Universal is selected automatically only for verified IDs; custom imports and per-app overrides remain available.
+Bug report, compatibility result နဲ့ အကြံပြုချက်များကို GitHub Issues မှာ တင်ပြနိုင်ပါတယ်။ စမ်းသပ်မှုရလဒ်တင်ပြတဲ့အခါ device/iOS version၊ guest App၊ လုပ်ဆောင်ခဲ့တဲ့အဆင့်များနဲ့ diagnostic log များကို ကိုယ်ရေးကိုယ်တာအချက်အလက် မပါဝင်စေဘဲ ထည့်ပေးပါ။
 
-RAM capability setup signs into Apple's service to request the increased-memory capability for the installed host and guest App IDs. Reinstall/refresh with an authorized signing profile afterward. Credentials are handled in memory, and the memory reports distinguish actual guest measurements from the launcher's reading. A request is not a guarantee that iOS granted a particular amount of memory.
+---
 
-## Limits and testing
+## 🇬🇧 English
 
-- **LiveExec32 still requires JIT.** There is no working JIT-free ARMv7 interpreter/AOT backend in this release.
-- **Game Mode is controlled by iOS.** Request Game Mode declares guest support and requests fullscreen; it cannot reliably force a separate OS Game Mode state for every guest under the shared host identity.
-- Metal HUD requires a supported Metal rendering path. Physical HUD verification and 120 Hz frame-pacing measurements for this final build remain pending.
-- Normal in-process guests cannot stay independently suspended while another main-process guest runs; switching uses the existing host relaunch. Separate JIT/multitasking guests retain independent lifecycles.
-- Earlier development builds were tested on an iPhone 15 Pro: Angry Birds ran with built-in JIT, and a normal JSAB guest reported an approximately 6 GiB footprint/headroom total with the memory entitlement. These results do not establish compatibility for every guest.
-- The release build and package checks pass. Seven simulator UI tests cover Home gestures, folder create/drag-out/removal, categories, wallpapers, and consistent running/pinned switchers; focused folder model checks also pass. Final phone smoothness, HUD and process-switching checks remain user tests.
+### What is Zn’s Library?
 
-## Build from source
+**Zn’s Library** is an iOS/iPadOS app and game library project for organizing and running compatible IPA packages through a LiveContainer-based guest runtime.
 
-```sh
-git clone --recurse-submodules https://github.com/huzaifahshahid71-ops/Strata.git
-cd Strata
-python3 Scripts/fetch-bundled-dependencies.py
-xcodebuild -project LiveContainer.xcodeproj -scheme LiveContainer \
-  -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-  CODE_SIGNING_ALLOWED=NO build
-```
+It is an independently maintained fork derived from Strata and built on the LiveContainer project. Its goal is to provide a free, community-focused tool for the Myanmar iOS sideloading community.
 
-Use a compatible Xcode 26 or newer installation with the iPhoneOS SDK. The target remains named LiveContainer. The postbuild step embeds the JIT helper and runtime. The combined download preserves original SideStore components; a fresh source build is not byte-identical to that assembly. Sign unsigned builds before installation.
+### Key Capabilities
 
-## Credits and permissions
+- **App & Game Library** — Organize and manage installed IPA apps and games.
+- **Guest Runtime** — Run compatible apps through the LiveContainer-based guest environment.
+- **JIT Support** — Use JIT when the required pairing, Developer Mode, signing and device configuration are available.
+- **Multitasking / App Switcher** — Switch between supported guest apps, subject to runtime and lifecycle constraints.
+- **Memory Telemetry** — Inspect process footprint, available memory, entitlement state and diagnostic data.
+- **Per-App Controls** — Configure supported app-specific orientation and launch options.
+- **Controller Support** — Controller navigation for compatible devices and games.
+- **Optional Guest HUD** — Display guest-process memory diagnostics when enabled.
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the retained [LiveContainer license](LICENSE), dependency notices and pinned provenance. StosSign redistribution permission for this Strata release was confirmed by the project maintainer on 29 October 2026; no general upstream license is asserted. Strata is not affiliated with Apple, Sony or Valve.
+Availability depends on the iOS version, device, signing entitlements and guest-app compatibility.
 
-</details>
+### Universal RAM Donor — Development Status
+
+Universal RAM Donor is an experimental development effort. The intended design separates the donor provider, the Zn’s Library manager, per-app allocation and runtime verification.
+
+A successful shared-memory or virtual-memory mapping does **not** prove that a guest heap is backed by that region or that the pages are physically resident. Real guest-heap backing, physical residency and Jetsam survival have not yet been fully verified on-device. These capabilities are therefore **not advertised as production-ready or verified**.
+
+### Build & Install
+
+- Get the source from this repository.
+- Use the repository's .github/workflows/build.yml workflow for CI builds and package validation.
+- Build artifacts may be unsigned. Sign the IPA with a compatible signing setup before installation.
+- JIT and increased-memory capabilities depend on Apple's signing profiles and iOS restrictions.
+- Back up guest-app data before updating.
+
+### Known Limitations
+
+- Compatibility varies between IPA packages; not every app supports JIT or multitasking.
+- JIT may require a pairing record, Developer Mode, LocalDevVPN or other device-specific setup.
+- Game Mode is controlled by iOS and cannot be forced in every guest configuration.
+- Requesting a memory entitlement does not guarantee that Apple grants it.
+- Universal RAM Donor still requires on-device proof of real guest-heap allocation, physical residency and Jetsam survival.
+
+### Contributing
+
+Please use GitHub Issues to report bugs, compatibility findings and suggestions. Include relevant device/iOS details and diagnostic logs, but remove personal or sensitive information first.
+
+---
+
+## Credits & Licensing
+
+Zn’s Library is an independent community fork. It is not an official LiveContainer, Strata, SideStore, Apple or Nintendo product, and it is not endorsed by those projects or companies.
+
+Original authorship, copyright notices and component-specific license obligations remain in force. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream attribution, dependency details and license information.

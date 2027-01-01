@@ -1,0 +1,39 @@
+name: Sync Universal RAM Donor branch to main
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout destination repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Checkout private source branch
+        uses: actions/checkout@v4
+        with:
+          repository: Zarn17521/Zn-s-Library-Beta
+          ref: codex/universal-ram-donor-codemagic
+          token: ${{ secrets.SOURCE_REPO_TOKEN }}
+          path: ../source
+          submodules: recursive
+
+      - name: Replace main contents with source branch
+        run: |
+          rsync -a --delete --exclude='.git' --exclude='.github/workflows/sync-source-to-main.yml' ../source/ ./
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Sync universal RAM donor branch into main"
+          git push origin HEAD:main

@@ -39,6 +39,26 @@ LiveContainer ကို အခြေခံထားပြီး Strata project �
 
 လုပ်ဆောင်ချက်အားလုံးဟာ iOS version၊ device၊ signing entitlement၊ guest App နဲ့ runtime compatibility အပေါ် မူတည်ပါတယ်။
 
+### File-Backed Memory
+
+**File-Backed Memory** က Guest App တချို့ရဲ့ memory allocation အချို့ကို anonymous RAM mapping အစား app ရဲ့ temporary file-backed mapping အဖြစ် အသုံးပြုနိုင်ဖို့ ရည်ရွယ်ထားတဲ့ သီးခြား memory-management နည်းလမ်းဖြစ်ပါတယ်။ ဒါဟာ Universal RAM Donor နဲ့ မတူညီတဲ့ subsystem ဖြစ်ပါတယ်။
+
+လက်ရှိ source ထဲမှာ အောက်ပါ mode များ ပါဝင်ပါတယ်—
+
+- **Off** — File-backed memory hooks မသုံးပါ။
+- **Log Only** — အရွယ်အစားကြီး allocation များကို မှတ်တမ်းတင်ပြီး allocation behavior ကို မပြောင်းပါ။
+- **NxNative** — NxNative ရဲ့ မူရင်း `DM_GUEST_FILE` file-backed mode ကို အသုံးပြုပါတယ်။
+- **Replace** — သတ်မှတ်ချက်ပြည့်မီတဲ့ anonymous read/write mapping အချို့ကို temporary file-backed mapping နဲ့ အစားထိုးပြီး POSIX shared-memory file များကိုလည်း redirect လုပ်နိုင်ပါတယ်။
+- **Replace All** — Replace mode အပြင် ကြီးမားတဲ့ malloc/calloc/realloc, C++ new နှင့် အချို့ vm_allocate allocation များကိုပါ စမ်းသပ်အစားထိုးပါတယ်။ ပိုမိုကျယ်ပြန့်တဲ့ hook များကြောင့် experimental အဖြစ်သာ သတ်မှတ်ပါ။
+
+**Safety limits နဲ့ telemetry**
+- လက်ရှိ implementation မှာ အနည်းဆုံး 16 MiB ရှိတဲ့ သတ်မှတ်ထားသော allocation များကိုသာ စစ်ဆေး/ကိုင်တွယ်ပါတယ်။
+- File-backed replacement အတွက် live-byte cap ကို 6 GiB သတ်မှတ်ထားပြီး temporary storage မှာ အနည်းဆုံး 2 GiB free reserve ကျန်ရှိဖို့ စစ်ဆေးပါတယ်။
+- HUD/report မှာ disk blocks, mapped/reserved bytes နဲ့ resident bytes ကို သီးခြားဖော်ပြနိုင်ပါတယ်။ Resident measurement ကို mapped pages ပေါ်က `mincore` ဖြင့် စစ်ဆေးပါတယ်။
+- Diagnostic report ကို App Group ရဲ့ `Library/StrataDiagnostics/file-memory.json` မှာ ရေးသားပါတယ်။
+
+**သိထားရန်:** File-backed memory ဟာ physical RAM အသစ်တိုးပေးတာ မဟုတ်ပါ။ File-backed pages တွေက storage ကို အသုံးပြုနိုင်ပြီး iOS က memory pressure အခြေအနေအလိုက် page residency ကို ပြောင်းလဲနိုင်ပါတယ်။ Mapped bytes၊ disk allocation နဲ့ resident bytes တို့ဟာ မတူညီတဲ့ တိုင်းတာချက်များဖြစ်ပါတယ်။ App တစ်ခုချင်းစီမှာ compatibility, performance နဲ့ stability ကို device ပေါ်မှာ စမ်းသပ်ဖို့ လိုအပ်ပါတယ်။ File-backed memory ကို Universal RAM Donor အောင်မြင်မှုအဖြစ် မတွက်ချက်ပါနှင့်။
+
 ### Universal RAM Donor — Development Status
 
 Zn’s Library မှာ Universal RAM Donor architecture ကို စမ်းသပ်ဖွံ့ဖြိုးနေပါတယ်။ ရည်ရွယ်ထားတဲ့ architecture က—
@@ -92,6 +112,26 @@ It is an independently maintained fork derived from Strata and built on the Live
 - **Optional Guest HUD** — Display guest-process memory diagnostics when enabled.
 
 Availability depends on the iOS version, device, signing entitlements and guest-app compatibility.
+
+### File-Backed Memory
+
+**File-Backed Memory** is a separate memory-management subsystem intended to back selected guest allocations with temporary files instead of anonymous mappings. It is distinct from Universal RAM Donor.
+
+The current source defines these modes:
+
+- **Off** — No file-backed memory hooks.
+- **Log Only** — Records large eligible allocation requests without changing allocation behavior.
+- **NxNative** — Enables NxNative's own `DM_GUEST_FILE` mode.
+- **Replace** — Experimentally replaces selected anonymous read/write mappings with temporary file-backed mappings and can redirect POSIX shared-memory files.
+- **Replace All** — Extends Replace with hooks for large malloc/calloc/realloc, C++ new and selected vm_allocate calls. This broader interception is experimental.
+
+**Safety limits and telemetry**
+- The current implementation targets selected allocations of at least 16 MiB.
+- File-backed replacements have a 6 GiB live-byte cap and check that at least 2 GiB of free temporary storage remains.
+- The HUD/report can distinguish disk blocks, mapped/reserved bytes and resident bytes. Resident pages are sampled with `mincore`.
+- Diagnostic output is written to `Library/StrataDiagnostics/file-memory.json` in the App Group container.
+
+**Important:** File-backed memory does not add physical RAM. Backing files can consume storage, and iOS may change page residency under memory pressure. Mapped bytes, disk allocation and resident bytes are different measurements. Compatibility, performance and stability must be tested on each target device and guest app. File-backed memory must not be treated as proof that Universal RAM Donor is working.
 
 ### Universal RAM Donor — Development Status
 
